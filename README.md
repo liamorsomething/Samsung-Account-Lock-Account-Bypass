@@ -2,7 +2,7 @@
 
 A small Python command-line tool for an **owned** Galaxy Note 4 stuck at the Samsung account screen after a factory reset, when the correct login returns "Processing failed".
 
-It uses Android Debug Bridge (ADB) to block the Samsung account package, mark setup as complete, and exit the Samsung setup wizard. It works offline. Use it only on your own phone.
+It uses Android Debug Bridge (ADB) to block the Samsung account package, mark setup as complete, and exit the Samsung setup wizard. It works offline when `adb` is already on your PC. The Windows launcher downloads `adb` only if it cannot find it. Use it only on your own phone.
 
 > This bypasses the setup screen. It does **not** recover the Samsung account or turn off the bootloader Reactivation Lock. A factory reset brings the prompt back.
 
@@ -12,7 +12,7 @@ It uses Android Debug Bridge (ADB) to block the Samsung account package, mark se
 - **Android 4.4.4 KitKat is the documented path.** On Android 5 the script tries `pm hide`, and on 6.0.1 it is best-effort only. The documented Note 4 route starts on KitKat.
 - USB debugging turned on, and this computer authorized on the phone. The setup screen does not offer this. See [Getting ADB access](#getting-adb-access).
 - Python 3.8 or newer.
-- ADB from [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). The tool works offline. Put `adb` on `PATH`, place `platform-tools/` next to the tool, or pass `--adb /path/to/adb`. On Windows, `Note4Unlock.bat` finds `adb` in these places and never downloads it.
+- ADB from [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Put `adb` on `PATH`, place `platform-tools/` next to the tool, or pass `--adb /path/to/adb`. On Windows, `Note4Unlock.bat` finds `adb` in these places. If none is found and no `--adb` path is given, it downloads Android SDK Platform-Tools from Google into `platform-tools/` next to the tool. Existing local `adb` installs are used and never replaced.
 
 ## Windows launcher
 
@@ -29,13 +29,15 @@ Note4Unlock.bat unlock
 Note4Unlock.bat unlock --serial SERIAL
 ```
 
-The launcher looks for `adb` on `PATH`, in `platform-tools/` next to the tool, and in the Android SDK folders. It does not use the internet and it downloads nothing. If `adb` is missing, it stops and tells you where to put it.
+The launcher looks for `adb` on `PATH`, in `platform-tools/` next to the tool, and in the Android SDK folders. If it finds `adb`, it uses it and makes no network request. If `adb` is missing, it downloads Android SDK Platform-Tools from Google into `platform-tools/` next to the tool, then uses it.
 
-Get Android SDK Platform-Tools yourself, then copy the `platform-tools/` folder next to the tool. You can also use a copy from your Android SDK, or point to another copy:
+To skip the download, install Platform-Tools yourself, copy `platform-tools/` next to the tool, or point to another copy:
 
 ```bat
 Note4Unlock.bat doctor --adb C:\path\to\adb.exe
 ```
+
+If you pass `--adb` and that path is wrong, the launcher stops and does not download anything.
 
 ## Use
 
@@ -71,7 +73,8 @@ If the phone stays on the account screen, reboot it and finish setup. The Samsun
 
 ## Security and privacy
 
-- **No internet needed.** The tool and launcher use only Python's built-in modules and the local `adb` you provide. They need no internet connection, download nothing, and send no data off your PC.
+- **Internet use is limited to one download.** The main tool makes no network requests. The Windows launcher contacts Google's official Platform-Tools URL only when `adb` is not found locally and no `--adb` path was given. It downloads that zip into `platform-tools/` next to the launcher. It sends no personal data, and it uses an existing local `adb` without downloading.
+- **Checked download.** The launcher downloads only from the fixed Google HTTPS URL, rejects unsafe or oversized archives, and checks for `adb.exe` before use.
 - **Checked command calls.** The PC tool does not build or run shell command strings. It passes arguments directly to `adb`. Package names are fixed, and setup-exit activity names must match a strict pattern before they go into an `adb shell` command on the phone.
 - **Narrow changes.** The tool only changes the Samsung account package (`com.osp.app.signin`), two setup flags, and launches the setup-exit and home screens. It does not flash firmware, change system files, or root the phone.
 - **Model check.** `unlock` refuses non-`SM-N910*` models unless you pass `--force`. Use `--force` only when you know the package names match your phone.

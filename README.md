@@ -81,6 +81,18 @@ If the phone stays on the account screen, reboot it and finish setup. The Samsun
 - **Your `adb` is trusted.** The tool runs the `adb` it finds on your PC. Use Platform-Tools from Google or your own Android SDK, not a copy from an unknown source.
 - **No account data.** It does not ask for, read, or store Samsung or Google credentials.
 
+## Uninstall
+
+Double-click `Uninstall.bat` and confirm. It stops the local adb server, then removes:
+
+- `Uninstall.bat`, `Note4Unlock.bat`, `note4_launcher.py`, `note4_unlock.py`, and `README.md`
+- the local `platform-tools/` folder, including the `adb.exe` downloaded by the launcher
+- Python cache files for this tool in `__pycache__/`
+
+It does not remove `adb` installed elsewhere on your PC, such as on `PATH` or in your Android SDK. It also leaves other files in the folder, such as `.git`. You can delete the folder yourself if it remains.
+
+With Python, you can also run `python note4_launcher.py uninstall`. It asks you to type `YES`.
+
 ## Getting ADB access
 
 This is the hard part on a locked phone. Follow `python note4_unlock.py guide` for the full text. In short:
@@ -109,7 +121,7 @@ These do not always fix the Note 4. If they fail, use the bypass or ask a Samsun
 
 - **No permanent unlock.** Download mode still shows `REACTIVATION_LOCK ON`. Do not factory reset again.
 - **Google FRP is separate.** This tool does not bypass a Google account verification screen.
-- **No physical Note 4 test.** The Python code was checked against a simulated ADB device only. The Windows launcher and batch file were not run on Windows. Test on your phone at your own risk; the ADB path is documented on KitKat 4.4.4, and Android 5/6 is best-effort. If ADB cannot be enabled, downgrade to KitKat 4.4.4 or use official service.
+- **No physical Note 4 test.** The Python code was checked against a simulated ADB device only. The Windows batch files were not run on Windows. Test on your phone at your own risk; the ADB path is documented on KitKat 4.4.4, and Android 5/6 is best-effort. If ADB cannot be enabled, downgrade to KitKat 4.4.4 or use official service.
 - **Flashing and root carry risk.** A wrong firmware or a modified system file can cause a boot loop or brick the phone. The tool itself does not flash firmware or root the phone.
 - **Not every model can be recovered this way.** AT&T `SM-N910A` and some carrier builds restrict firmware changes. A Samsung service center with proof of purchase is the fallback.
 - **Full Reactivation Lock removal is not included.** The source gist has an advanced root method that replaces a system APK. It is left out here because it needs root, modifies `/system`, and may break the phone.

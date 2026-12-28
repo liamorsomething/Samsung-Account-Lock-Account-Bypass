@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
-"""Windows launcher for note4_unlock.py: find or download adb, then run doctor or unlock."""
+"""Windows launcher for note4_unlock.py: find or download adb, run doctor/unlock, or uninstall."""
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import List, Optional, Sequence
 
-import note4_unlock
+try:
+    import note4_unlock
+except ImportError:  # Uninstall must still work if another program file is missing.
+    note4_unlock = None  # type: ignore[assignment]
 
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
 ADB_EXE = "adb.exe"
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 ACTIONS = {"1": "doctor", "2": "unlock"}
+PROGRAM_FILES = ("note4_unlock.py", "note4_launcher.py", "Note4Unlock.bat", "README.md")
+UNINSTALLER_NAME = "Uninstall.bat"
 
 
 class LauncherError(Exception):
@@ -157,6 +164,11 @@ def explicit_adb(args: Sequence[str]) -> Optional[str]:
 
 
 def ensure_adb(args: Sequence[str]) -> str:
+    if note4_unlock is None:
+        raise LauncherError(
+            "note4_unlock.py was not found next to note4_launcher.py. "
+            "Run Uninstall.bat to remove the remaining files."
+        )
     requested = explicit_adb(args)
     found = note4_unlock.find_adb(requested)
     if found:
@@ -176,6 +188,7 @@ def ask_action() -> Optional[List[str]]:
     say("  1. doctor - check the phone and ADB connection")
     say("  2. unlock - bypass the Samsung account setup screen")
     say("  Q. quit")
+    say("  To remove this program and local adb, run Uninstall.bat.")
     say("")
     while True:
         try:
@@ -190,9 +203,150 @@ def ask_action() -> Optional[List[str]]:
         say("Enter 1, 2, or Q.")
 
 
+def stop_local_adb(tools: Path) -> None:
+    for name in ("adb.exe", "adb"):
+        adb = tools / name
+        if not adb.is_file():
+            continue
+        say("[*] Stopping local adb server...")
+        try:
+            subprocess.run(
+                [str(adb), "kill-server"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(0.5)
+        return
+
+
+def remove_path(path: Path) -> None:
+    last_error: Optional[OSError] = None
+    for attempt in range(4):
+        try:
+            if path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    path.rmdir()
+            elif path.is_dir():
+                shutil.rmtree(str(path))
+            elif path.exists():
+                path.unlink()
+            return
+        except OSError as exc:
+            last_error = exc
+            if attempt < 3:
+                time.sleep(0.5)
+    if last_error is not None:
+        raise last_error
+
+
+def remove_file(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        raise OSError("expected a file, found a folder")
+
+
+def run_uninstall(here: Path, yes: bool, keep_uninstaller: bool) -> int:
+    tools = here / "platform-tools"
+    files = [here / name for name in PROGRAM_FILES]
+    if not keep_uninstaller:
+        files.append(here / UNINSTALLER_NAME)
+
+    say("This will remove:")
+    for path in files:
+        say(f"  - {path.name}")
+    if tools.exists() or tools.is_symlink():
+        say("  - platform-tools/ (local adb)")
+    else:
+        say("  - platform-tools/ (not found)")
+    say("It does not remove adb installed elsewhere, such as on PATH or in your Android SDK.")
+
+    if not yes:
+        try:
+            answer = input("Type YES to remove these files: ").strip().upper()
+        except (EOFError, KeyboardInterrupt):
+            say("")
+            say("Cancelled.")
+            return 0
+        if answer != "YES":
+            say("Cancelled.")
+            return 0
+
+    if tools.exists() or tools.is_symlink():
+        if tools.is_dir() and not tools.is_symlink():
+            stop_local_adb(tools)
+        try:
+            remove_path(tools)
+        except OSError as exc:
+            fail(
+                f"Could not remove {tools}: {exc}. "
+                "Close any program that uses adb and run the uninstaller again."
+            )
+            return 1
+        say("[+] Removed platform-tools (local adb).")
+
+    errors: List[str] = []
+    cache = here / "__pycache__"
+    if cache.is_dir() and not cache.is_symlink():
+        for pattern in ("note4_launcher.*.pyc", "note4_unlock.*.pyc"):
+            for path in cache.glob(pattern):
+                try:
+                    path.unlink()
+                except OSError as exc:
+                    errors.append(f"{path.name}: {exc}")
+        try:
+            cache.rmdir()
+            say("[+] Removed __pycache__.")
+        except OSError:
+            pass
+
+    for path in files:
+        if not (path.exists() or path.is_symlink()):
+            continue
+        try:
+            remove_file(path)
+        except OSError as exc:
+            errors.append(f"{path.name}: {exc}")
+            continue
+        say(f"[+] Removed {path.name}")
+
+    if errors:
+        fail("Some files could not be removed:")
+        for message in errors:
+            say(f"  - {message}")
+        return 1
+
+    try:
+        here.rmdir()
+        say(f"[+] Removed folder {here}")
+    except OSError:
+        pass
+    say("Uninstall complete.")
+    return 0
+
+
+def uninstall_main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="note4_launcher.py uninstall",
+        description="Remove this program and its local platform-tools folder.",
+    )
+    parser.add_argument("-y", "--yes", action="store_true", help="Do not ask for confirmation.")
+    parser.add_argument("--keep-uninstaller", action="store_true", help=argparse.SUPPRESS)
+    opts = parser.parse_args(list(argv))
+    return run_uninstall(Path(__file__).resolve().parent, opts.yes, opts.keep_uninstaller)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     here = Path(__file__).resolve().parent
+    if args and args[0] == "uninstall":
+        return uninstall_main(args[1:])
+
     script = here / "note4_unlock.py"
     if not script.is_file():
         fail(f"note4_unlock.py was not found in {here}.")
@@ -202,6 +356,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args[0] not in ("doctor", "unlock"):
             fail("Usage: Note4Unlock.bat [doctor|unlock] [options...]")
             fail("Run 'python note4_unlock.py restore' or 'guide' for other commands.")
+            fail("Run Uninstall.bat to remove the program and local adb.")
             return 2
     else:
         chosen = ask_action()

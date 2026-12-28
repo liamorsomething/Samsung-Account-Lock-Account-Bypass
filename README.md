@@ -6,6 +6,18 @@ It uses Android Debug Bridge (ADB) to block the Samsung account package, mark se
 
 > This bypasses the setup screen. It does **not** recover the Samsung account or turn off the bootloader Reactivation Lock. A factory reset brings the prompt back.
 
+## Download and quick start
+
+1. Open the [Releases page](https://github.com/liamorsomething/Samsung-Account-Lock-Account-Bypass/releases/latest).
+2. Download `Source code (zip)` from **Assets**, then extract it.
+3. Install Python 3.8 or newer from [python.org](https://www.python.org/downloads/). On Windows, turn on **Add python.exe to PATH** during setup.
+4. Read [Getting ADB access](#getting-adb-access) first. USB debugging must be on, and this computer must be authorized on the phone.
+5. Double-click `Note4Unlock.bat`. Choose `doctor` to check the phone. Then choose `unlock`.
+
+On Windows, the launcher needs no separate ADB install. If it cannot find `adb` on your PC, it downloads the official Android SDK Platform-Tools from Google into the `platform-tools` folder. It needs internet for that one download.
+
+Full steps and limits are in [What is needed](#what-is-needed), [Windows launcher](#windows-launcher), and [Use](#use). To remove the tool and its local adb later, use `Uninstall.bat`.
+
 ## What is needed
 
 - A Galaxy Note 4 (`SM-N910*`).
